@@ -1,0 +1,25 @@
+# AI Governance & Observability Platform — Python Dependencies
+
+# Core Web Framework
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+
+# LangChain Core
+langchain>=0.1.0
+langchain-openai>=0.0.5
+langchain-community>=0.0.10
+
+# OpenAI (LLM provider)
+openai>=1.6.0
+
+# HTTP client (for tool API calls)
+requests>=2.31.0
+
+# Data validation
+pydantic>=2.0.0
+
+# Environment configuration
+python-dotenv>=1.0.0
+
+# Optional: Vector memory store
+chromadb>=0.4.0
