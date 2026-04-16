@@ -96,7 +96,7 @@ export default function AlertsPage() {
             <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#ff4757,#c0392b)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Bell size={20} color="#fff" />
             </div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#e2e8f0' }}>Real-Time Alert Center</h1>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#0F172A' }}>Real-Time Alert Center</h1>
             {/* Live indicator */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: live ? 'rgba(46,213,115,0.15)' : 'rgba(100,100,100,0.15)', padding: '4px 12px', borderRadius: 20, border: `1px solid ${live ? 'rgba(46,213,115,0.4)' : 'rgba(100,100,100,0.3)'}` }}>
               <Wifi size={12} color={live ? '#2ed573' : '#888'} />

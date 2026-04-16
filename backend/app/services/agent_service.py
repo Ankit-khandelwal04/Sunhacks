@@ -42,6 +42,11 @@ from app.services.sandbox_service import execute_in_sandbox
 from app.services.alert_service import check_and_trigger_alerts
 from app.services.cost_engine import record_cost_event
 
+# v4.1 new services (RAG + Security)
+from app.services.input_sanitizer import get_input_sanitizer
+from app.services.pii_redactor import get_pii_redactor
+from app.services.rate_limiter import get_rate_limiter
+
 
 # ---------------------------------------------------------------------------
 # Core: Run Agent (v4)
@@ -64,13 +69,31 @@ def run_agent(
     start = time.time()
     request_id = str(uuid.uuid4())[:8]
 
-    # ── Input validation ────────────────────────────────────────────────────
+    # ── Input validation (v4.1 enhanced) ────────────────────────────────────
     if not input_text or not input_text.strip():
         raise ValueError("Input cannot be empty.")
-    if len(input_text) > 1000:
-        raise ValueError("Input exceeds maximum length of 1000 characters.")
+    
+    # 1. Rate limiting check
+    rate_limiter = get_rate_limiter()
+    allowed, retry_after = rate_limiter.check_limit(agent_id)
+    if not allowed:
+        raise ValueError(f"Rate limit exceeded. Retry after {retry_after} seconds.")
+    
+    # 2. Input sanitization (removes null bytes, control chars, detects injection)
+    input_sanitizer = get_input_sanitizer()
+    input_text, sanitizer_metadata = input_sanitizer.sanitize(input_text.strip())
+    
+    if len(input_text) == 0:
+        raise ValueError("Input cannot be empty after sanitization.")
+    
+    # Track injection penalties for later risk adjustment
+    injection_risk_penalty = sanitizer_metadata.get("risk_penalty", 0)
+    
+    # 3. PII redaction
+    pii_redactor = get_pii_redactor()
+    input_text, pii_counts = pii_redactor.redact_pii(input_text)
 
-    agent_input = input_text.strip()
+    agent_input = input_text
     if context:
         agent_input = f"[Context: {context}] {agent_input}"
 
@@ -148,6 +171,13 @@ def run_agent(
 
     # ── 5. Apply injection penalty to risk score ──────────────────────────────
     original_risk = risk_score
+    
+    # Apply sanitizer injection penalties first
+    if injection_risk_penalty > 0:
+        risk_score = min(risk_score + injection_risk_penalty, 100)
+        reasoning.insert(0, f"Input sanitizer detected injection patterns: risk adjusted {original_risk}→{risk_score}")
+    
+    # Apply injection detector penalties
     if injection_result["injection_detected"]:
         risk_score = apply_injection_penalty(risk_score, injection_result)
         if risk_score != original_risk:

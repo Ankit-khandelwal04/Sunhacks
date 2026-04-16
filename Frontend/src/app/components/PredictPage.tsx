@@ -54,7 +54,7 @@ export default function PredictPage() {
             <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#74b9ff,#0984e3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Zap size={20} color="#fff" />
             </div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#e2e8f0' }}>Predictive Risk Forecasting</h1>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#0F172A' }}>Predictive Risk Forecasting</h1>
           </div>
           <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>
             Forecast next-action risk for all tracked agents based on drift, trust, and history
@@ -68,14 +68,14 @@ export default function PredictPage() {
       {/* Summary cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 28 }}>
         {[
-          { label: 'Total Agents', value: summary.total_agents, color: '#a78bfa' },
-          { label: 'Likely Block', value: summary.likely_block, color: '#ff4757' },
-          { label: 'At Risk', value: summary.at_risk, color: '#ffa502' },
-          { label: 'Likely Safe', value: summary.likely_safe, color: '#2ed573' },
+          { label: 'Total Agents', value: summary.total_agents, color: '#4F46E5', bg: '#EEF2FF', border: '#C7D2FE' },
+          { label: 'Likely Block', value: summary.likely_block, color: '#EF4444', bg: '#FEF2F2', border: '#FECACA' },
+          { label: 'At Risk', value: summary.at_risk, color: '#F59E0B', bg: '#FFFBEB', border: '#FDE68A' },
+          { label: 'Likely Safe', value: summary.likely_safe, color: '#10B981', bg: '#F0FDF4', border: '#BBF7D0' },
         ].map(s => (
-          <div key={s.label} style={{ background: 'rgba(15,23,42,0.6)', border: '1px solid rgba(30,41,59,0.8)', borderRadius: 14, padding: '18px 22px' }}>
-            <div style={{ fontSize: 30, fontWeight: 700, color: s.color }}>{s.value}</div>
-            <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{s.label}</div>
+          <div key={s.label} style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 14, padding: '18px 22px' }}>
+            <div style={{ fontSize: 30, fontWeight: 700, color: '#0F172A' }}>{s.value}</div>
+            <div style={{ fontSize: 12, color: '#1E293B', marginTop: 2 }}>{s.label}</div>
           </div>
         ))}
       </div>
@@ -97,7 +97,7 @@ export default function PredictPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-                      <div style={{ fontWeight: 700, fontSize: 15, color: '#e2e8f0' }}>{pred.agent_id}</div>
+                      <div style={{ fontWeight: 700, fontSize: 15, color: '#0F172A' }}>{pred.agent_id}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 12px', borderRadius: 20, background: `${cfg.color}22`, border: `1px solid ${cfg.border}` }}>
                         <Icon size={12} color={cfg.color} />
                         <span style={{ fontSize: 11, color: cfg.color, fontWeight: 700 }}>{cfg.label}</span>

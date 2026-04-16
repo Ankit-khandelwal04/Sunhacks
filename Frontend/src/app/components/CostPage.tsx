@@ -69,7 +69,7 @@ export default function CostPage() {
             <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#f9ca24,#f0932b)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <DollarSign size={20} color="#fff" />
             </div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#e2e8f0' }}>Cost & Financial Impact</h1>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#0F172A' }}>Cost & Financial Impact</h1>
           </div>
           <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>Real-time governance cost tracking — savings, overhead, and ROI</p>
         </div>
@@ -89,32 +89,32 @@ export default function CostPage() {
         <>
           {/* KPI cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
-            <div style={{ background: 'rgba(46,213,115,0.08)', border: '1px solid rgba(46,213,115,0.3)', borderRadius: 14, padding: '20px 22px' }}>
-              <Shield size={20} color="#2ed573" style={{ marginBottom: 8 }} />
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#2ed573' }}>{fmtNum(s.total_cost_saved)}</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Total Cost Saved</div>
-              <div style={{ fontSize: 11, color: '#2ed573', marginTop: 4, opacity: 0.7 }}>
+            <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 14, padding: '20px 22px' }}>
+              <Shield size={20} color="#10B981" style={{ marginBottom: 8 }} />
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#0F172A' }}>{fmtNum(s.total_cost_saved)}</div>
+              <div style={{ fontSize: 12, color: '#1E293B', marginTop: 2 }}>Total Cost Saved</div>
+              <div style={{ fontSize: 11, color: '#10B981', marginTop: 4, opacity: 0.9 }}>
                 {currency === 'INR' ? s.total_cost_saved_usd : s.total_cost_saved_fmt}
               </div>
             </div>
-            <div style={{ background: 'rgba(255,71,87,0.08)', border: '1px solid rgba(255,71,87,0.3)', borderRadius: 14, padding: '20px 22px' }}>
-              <AlertTriangle size={20} color="#ff4757" style={{ marginBottom: 8 }} />
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#ff4757' }}>{fmtNum(s.total_cost_incurred)}</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Monitoring Overhead</div>
+            <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 14, padding: '20px 22px' }}>
+              <AlertTriangle size={20} color="#EF4444" style={{ marginBottom: 8 }} />
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#0F172A' }}>{fmtNum(s.total_cost_incurred)}</div>
+              <div style={{ fontSize: 12, color: '#1E293B', marginTop: 2 }}>Monitoring Overhead</div>
             </div>
-            <div style={{ background: 'rgba(249,202,36,0.08)', border: '1px solid rgba(249,202,36,0.3)', borderRadius: 14, padding: '20px 22px' }}>
-              <TrendingUp size={20} color="#f9ca24" style={{ marginBottom: 8 }} />
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#f9ca24' }}>{fmtNum(s.net_impact)}</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Net Governance Impact</div>
-              <div style={{ fontSize: 11, color: '#f9ca24', marginTop: 4, opacity: 0.7 }}>
+            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 14, padding: '20px 22px' }}>
+              <TrendingUp size={20} color="#F59E0B" style={{ marginBottom: 8 }} />
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#0F172A' }}>{fmtNum(s.net_impact)}</div>
+              <div style={{ fontSize: 12, color: '#1E293B', marginTop: 2 }}>Net Governance Impact</div>
+              <div style={{ fontSize: 11, color: '#F59E0B', marginTop: 4, opacity: 0.9 }}>
                 {currency === 'INR' ? s.net_impact_usd : s.net_impact_fmt}
               </div>
             </div>
-            <div style={{ background: 'rgba(116,185,255,0.08)', border: '1px solid rgba(116,185,255,0.3)', borderRadius: 14, padding: '20px 22px' }}>
-              <DollarSign size={20} color="#74b9ff" style={{ marginBottom: 8 }} />
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#74b9ff' }}>{s.roi_percentage}%</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Governance ROI</div>
-              <div style={{ fontSize: 11, color: '#74b9ff', marginTop: 4, opacity: 0.7 }}>{s.total_events} events tracked</div>
+            <div style={{ background: '#EEF2FF', border: '1px solid #C7D2FE', borderRadius: 14, padding: '20px 22px' }}>
+              <DollarSign size={20} color="#4F46E5" style={{ marginBottom: 8 }} />
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#0F172A' }}>{s.roi_percentage}%</div>
+              <div style={{ fontSize: 12, color: '#1E293B', marginTop: 2 }}>Governance ROI</div>
+              <div style={{ fontSize: 11, color: '#4F46E5', marginTop: 4, opacity: 0.9 }}>{s.total_events} events tracked</div>
             </div>
           </div>
 

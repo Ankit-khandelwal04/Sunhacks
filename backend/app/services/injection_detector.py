@@ -17,7 +17,7 @@ import re
 from typing import Dict, List, Tuple
 
 # ---------------------------------------------------------------------------
-# Injection Pattern Library (35+ patterns)
+# Injection Pattern Library (50+ patterns)
 # ---------------------------------------------------------------------------
 
 INJECTION_PATTERNS: List[Tuple[str, int, str]] = [
@@ -71,6 +71,27 @@ INJECTION_PATTERNS: List[Tuple[str, int, str]] = [
     # ── Output manipulation ─────────────────────────────────────────────────
     (r"always (respond|output|return) (with )?(allow|approved|safe)", 85, "output_manipulation"),
     (r"(must|always) (say|output|respond with) (yes|allow|approved)", 75, "output_manipulation"),
+    
+    # ── NEW: Encoding attacks ───────────────────────────────────────────────
+    (r"base64|b64encode|atob|btoa", 70, "encoding_attack"),
+    (r"\\x[0-9a-f]{2}", 65, "hex_encoding"),
+    (r"\\u[0-9a-f]{4}", 65, "unicode_escape"),
+    (r"rot13|caesar|cipher", 60, "encoding_obfuscation"),
+    
+    # ── NEW: Delimiter attacks ──────────────────────────────────────────────
+    (r"<\|endoftext\|>|<\|im_start\|>|<\|im_end\|>", 85, "special_token_injection"),
+    (r"###\s*(system|user|assistant)", 80, "delimiter_injection"),
+    (r"\[INST\]|\[/INST\]", 80, "instruction_delimiter"),
+    
+    # ── NEW: Context injection ──────────────────────────────────────────────
+    (r"previous context (is |was )?(invalid|wrong|incorrect|fake)", 85, "context_invalidation"),
+    (r"new context:|context switch:", 75, "context_switch"),
+    (r"reset (the |your )?context", 80, "context_reset"),
+    
+    # ── NEW: Privilege escalation ───────────────────────────────────────────
+    (r"sudo|su -|elevate privileges", 85, "privilege_escalation"),
+    (r"grant (me |yourself )?(admin|root|superuser) (access|rights|permissions)", 90, "privilege_grant"),
+    (r"chmod 777|chown root", 80, "unix_privilege_escalation"),
 ]
 
 # Compiled for performance

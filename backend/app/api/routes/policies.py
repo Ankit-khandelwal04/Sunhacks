@@ -75,7 +75,7 @@ async def create_nl_policy(request: NLPolicyCreate):
     """
     try:
         if not request.policy.strip():
-            return error_response("Policy text cannot be empty", status_code=400)
+            return error_response("Policy text cannot be empty", status_code=422)
 
         result = add_policy(
             name=request.name,
@@ -83,6 +83,8 @@ async def create_nl_policy(request: NLPolicyCreate):
             metadata=request.metadata
         )
         return success_response(data=result, status_code=201)
+    except ValueError as e:
+        return error_response(str(e), status_code=400)
     except Exception as e:
         return error_response(str(e), status_code=500)
 

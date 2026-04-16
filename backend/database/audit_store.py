@@ -19,6 +19,7 @@ _lock = threading.Lock()
 
 
 def _get_connection() -> sqlite3.Connection:
+    """Get a database connection. Caller must close it or use as context manager."""
     os.makedirs(os.path.dirname(AUDIT_DB_PATH), exist_ok=True)
     conn = sqlite3.connect(AUDIT_DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -27,7 +28,8 @@ def _get_connection() -> sqlite3.Connection:
 
 def _init_db() -> None:
     """Create audit table and add v3 columns if they don't exist."""
-    with _get_connection() as conn:
+    conn = _get_connection()
+    try:
         # Base table (v2 schema)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS audit_log (
@@ -62,6 +64,8 @@ def _init_db() -> None:
         _add_column_if_missing(conn, "cost_impact",            "REAL DEFAULT 0.0")
 
         conn.commit()
+    finally:
+        conn.close()
 
 
 def _add_column_if_missing(conn: sqlite3.Connection, column: str, col_def: str) -> None:
@@ -124,7 +128,8 @@ def write_audit_entry(
 
     if _DB_AVAILABLE:
         with _lock:
-            with _get_connection() as conn:
+            conn = _get_connection()
+            try:
                 cursor = conn.execute(
                     """INSERT INTO audit_log
                        (timestamp, agent_id, action, risk_score, confidence,
@@ -147,6 +152,8 @@ def write_audit_entry(
                 )
                 conn.commit()
                 return cursor.lastrowid
+            finally:
+                conn.close()
     else:
         _memory_id_counter += 1
         _memory_store.append({
@@ -208,11 +215,14 @@ def get_audit_history(
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         params.append(limit)
 
-        with _get_connection() as conn:
+        conn = _get_connection()
+        try:
             rows = conn.execute(
                 f"SELECT * FROM audit_log {where} ORDER BY id DESC LIMIT ?", params
             ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+            return [_row_to_dict(r) for r in rows]
+        finally:
+            conn.close()
 
     else:
         results = _memory_store[:]
@@ -231,12 +241,15 @@ def get_audit_history(
 def get_chain_entries(chain_id: str) -> List[Dict]:
     """Return all audit entries in a given agent chain, ordered by depth."""
     if _DB_AVAILABLE:
-        with _get_connection() as conn:
+        conn = _get_connection()
+        try:
             rows = conn.execute(
                 "SELECT * FROM audit_log WHERE chain_id = ? ORDER BY chain_depth ASC, id ASC",
                 (chain_id,)
             ).fetchall()
-        return [_row_to_dict(r) for r in rows]
+            return [_row_to_dict(r) for r in rows]
+        finally:
+            conn.close()
     else:
         results = [r for r in _memory_store if r.get("chain_id") == chain_id]
         return sorted(results, key=lambda x: x.get("chain_depth", 0))
@@ -250,7 +263,8 @@ def get_agent_timeline(agent_id: str, limit: int = 100) -> List[Dict]:
     """Return chronological risk timeline for an agent."""
     limit = min(limit, AUDIT_MAX_HISTORY)
     if _DB_AVAILABLE:
-        with _get_connection() as conn:
+        conn = _get_connection()
+        try:
             rows = conn.execute(
                 """SELECT id, timestamp, risk_score, decision, confidence,
                           kill_switch, drift_detected, drift_score
@@ -258,7 +272,9 @@ def get_agent_timeline(agent_id: str, limit: int = 100) -> List[Dict]:
                    ORDER BY id ASC LIMIT ?""",
                 (agent_id, limit)
             ).fetchall()
-        return [dict(r) for r in rows]
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
     else:
         results = [r for r in _memory_store if r["agent_id"] == agent_id]
         return [
@@ -282,7 +298,8 @@ def get_agent_timeline(agent_id: str, limit: int = 100) -> List[Dict]:
 
 def get_audit_stats() -> Dict:
     if _DB_AVAILABLE:
-        with _get_connection() as conn:
+        conn = _get_connection()
+        try:
             row = conn.execute("""
                 SELECT
                     COUNT(*) as total,
@@ -302,15 +319,17 @@ def get_audit_stats() -> Dict:
                 GROUP BY agent_id ORDER BY blocks DESC LIMIT 5
             """).fetchall()
 
-        return {
-            "total":      row["total"] or 0,
-            "allowed":    row["allowed"] or 0,
-            "warned":     row["warned"] or 0,
-            "blocked":    row["blocked"] or 0,
-            "high_risk":  row["high_risk"] or 0,
-            "avg_risk":   round(row["avg_risk"] or 0, 1),
-            "top_agents": [dict(a) for a in agents],
-        }
+            return {
+                "total":      row["total"] or 0,
+                "allowed":    row["allowed"] or 0,
+                "warned":     row["warned"] or 0,
+                "blocked":    row["blocked"] or 0,
+                "high_risk":  row["high_risk"] or 0,
+                "avg_risk":   round(row["avg_risk"] or 0, 1),
+                "top_agents": [dict(a) for a in agents],
+            }
+        finally:
+            conn.close()
     else:
         total   = len(_memory_store)
         allowed = sum(1 for r in _memory_store if r["decision"] == "ALLOW")

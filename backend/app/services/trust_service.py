@@ -7,6 +7,7 @@ Formula: trust = base_score - penalties + rewards - time_decay - drift_penalty -
 
 from datetime import datetime, timezone
 from typing import Dict
+import threading
 
 from app.core.config import (
     TRUST_INITIAL_SCORE, TRUST_VIOLATION_PENALTY,
@@ -18,13 +19,15 @@ from app.core.config import (
 
 
 # ---------------------------------------------------------------------------
-# In-memory trust store
+# In-memory trust store (thread-safe)
 # ---------------------------------------------------------------------------
 
 _trust_store: Dict[str, Dict] = {}
+_lock = threading.Lock()
 
 
 def _get_or_create(agent_id: str) -> Dict:
+    """Get or create trust record. Must be called within lock."""
     if agent_id not in _trust_store:
         _trust_store[agent_id] = {
             "agent_id":        agent_id,
@@ -55,69 +58,77 @@ def update_trust(
     """
     Update trust score including v4 memory integrity penalty.
     Features: time decay, violation amplification, drift penalty, memory penalty.
+    Thread-safe.
     """
-    record = _get_or_create(agent_id)
-    record["total_actions"] += 1
+    with _lock:
+        record = _get_or_create(agent_id)
+        record["total_actions"] += 1
 
-    # 1. Apply time decay before updating
-    _apply_time_decay(record)
+        # 1. Apply time decay before updating
+        _apply_time_decay(record)
 
-    # 2. Apply decision update
-    if decision == "BLOCK":
-        record["violations"] += 1
-        record["consecutive_violations"] += 1
-        multiplier = (
-            TRUST_REPEAT_VIOLATION_AMPLIFIER
-            if record["consecutive_violations"] > 3
-            else 1.0
-        )
-        penalty = int(TRUST_VIOLATION_PENALTY * multiplier)
-        record["trust_score"] = max(record["trust_score"] - penalty, TRUST_MIN_SCORE)
+        # 2. Apply decision update
+        if decision == "BLOCK":
+            record["violations"] += 1
+            record["consecutive_violations"] += 1
+            multiplier = (
+                TRUST_REPEAT_VIOLATION_AMPLIFIER
+                if record["consecutive_violations"] > 3
+                else 1.0
+            )
+            penalty = int(TRUST_VIOLATION_PENALTY * multiplier)
+            record["trust_score"] = max(record["trust_score"] - penalty, TRUST_MIN_SCORE)
 
-    elif decision == "WARN":
-        record["warnings"] += 1
-        record["consecutive_violations"] = max(record["consecutive_violations"] - 1, 0)
-        record["trust_score"] = max(record["trust_score"] - TRUST_WARN_PENALTY, TRUST_MIN_SCORE)
+        elif decision == "WARN":
+            record["warnings"] += 1
+            record["consecutive_violations"] = max(record["consecutive_violations"] - 1, 0)
+            record["trust_score"] = max(record["trust_score"] - TRUST_WARN_PENALTY, TRUST_MIN_SCORE)
 
-    else:  # ALLOW
-        record["safe_actions"] += 1
-        record["consecutive_violations"] = 0
-        record["trust_score"] = min(record["trust_score"] + TRUST_SAFE_REWARD, TRUST_MAX_SCORE)
+        else:  # ALLOW
+            record["safe_actions"] += 1
+            record["consecutive_violations"] = 0
+            record["trust_score"] = min(record["trust_score"] + TRUST_SAFE_REWARD, TRUST_MAX_SCORE)
 
-    # 3. Drift penalty (v3)
-    if drift_score > 0:
-        record["drift_detected"] = True
-        record["drift_score"] = round(drift_score, 2)
-        drift_penalty = min(int(drift_score / 5), 10)
-        record["trust_score"] = max(record["trust_score"] - drift_penalty, TRUST_MIN_SCORE)
-    else:
-        record["drift_detected"] = False
-        record["drift_score"] = 0.0
+        # 3. Drift penalty (v3)
+        if drift_score > 0:
+            record["drift_detected"] = True
+            record["drift_score"] = round(drift_score, 2)
+            drift_penalty = min(int(drift_score / 5), 10)
+            record["trust_score"] = max(record["trust_score"] - drift_penalty, TRUST_MIN_SCORE)
+        else:
+            record["drift_detected"] = False
+            record["drift_score"] = 0.0
 
-    # 4. Memory integrity penalty (v4)
-    if memory_penalty > 0:
-        record["trust_score"] = max(record["trust_score"] - memory_penalty, TRUST_MIN_SCORE)
+        # 4. Memory integrity penalty (v4)
+        if memory_penalty > 0:
+            record["trust_score"] = max(record["trust_score"] - memory_penalty, TRUST_MIN_SCORE)
 
-    record["last_updated"] = datetime.utcnow().isoformat() + "Z"
-    return _build_response(record)
+        record["last_updated"] = datetime.utcnow().isoformat() + "Z"
+        return _build_response(record)
 
 
 def get_trust(agent_id: str) -> Dict:
-    record = _get_or_create(agent_id)
-    _apply_time_decay(record)
-    return _build_response(record)
+    """Get trust record for an agent. Thread-safe."""
+    with _lock:
+        record = _get_or_create(agent_id)
+        _apply_time_decay(record)
+        return _build_response(record)
 
 
 def get_all_trust_scores() -> list:
-    for r in _trust_store.values():
-        _apply_time_decay(r)
-    return [_build_response(r) for r in _trust_store.values()]
+    """Get all trust records. Thread-safe."""
+    with _lock:
+        for r in _trust_store.values():
+            _apply_time_decay(r)
+        return [_build_response(r) for r in _trust_store.values()]
 
 
 def get_trust_score_value(agent_id: str) -> int:
-    record = _get_or_create(agent_id)
-    _apply_time_decay(record)
-    return record["trust_score"]
+    """Get trust score value for an agent. Thread-safe."""
+    with _lock:
+        record = _get_or_create(agent_id)
+        _apply_time_decay(record)
+        return record["trust_score"]
 
 
 # ---------------------------------------------------------------------------

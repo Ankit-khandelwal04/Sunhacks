@@ -3,43 +3,52 @@ Main LangChain/LangGraph Agent — AI Governance Decision Engine.
 
 Uses the modern LangGraph API (LangChain 1.x):
   - langgraph.prebuilt.create_react_agent  (ReAct loop with tool calls)
-  - langchain_openai.ChatOpenAI            (LLM, temperature=0)
+  - langchain_ollama.ChatOllama            (Local Chat LLM via Ollama)
   - langchain_core.messages                (HumanMessage / AIMessage)
 
-Falls back to fully deterministic local scoring when no OPENAI_API_KEY is set,
-so the system works 100% out-of-the-box without any LLM cost.
+Falls back to fully deterministic local scoring when Ollama is unavailable,
+so the system works 100% out-of-the-box without any LLM dependency.
 """
 
 import os
 from typing import Optional
 
-from langchain_openai import ChatOpenAI
+try:
+    from langchain_ollama import ChatOllama
+    OLLAMA_AVAILABLE = True
+except ImportError:
+    OLLAMA_AVAILABLE = False
+    ChatOllama = None
+
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.prebuilt import create_react_agent
 
 from app.agents.tools import GOVERNANCE_TOOLS, _local_risk_evaluate
 from app.agents.workflows import parse_agent_output, decide, GovernanceDecision
 from app.agents.prompts import GOVERNANCE_SYSTEM_PROMPT
+from app.services.ollama_service import ollama_service
+from app.services.rag_engine import get_rag_engine
 
 
 # ---------------------------------------------------------------------------
 # LLM Factory
 # ---------------------------------------------------------------------------
 
-def _get_llm() -> Optional[ChatOpenAI]:
+def _get_llm() -> Optional[ChatOllama]:
     """
-    Return a ChatOpenAI instance if OPENAI_API_KEY is configured.
+    Return a ChatOllama instance if Ollama is available.
     Returns None to signal local-fallback mode.
+    
+    Validates: Requirements 1.1, 1.2, 1.3
     """
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not api_key or api_key == "your-api-key-here":
+    if not OLLAMA_AVAILABLE or not ollama_service.is_available():
         return None
 
-    return ChatOpenAI(
+    return ChatOllama(
+        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        model=os.getenv("OLLAMA_MODEL", "phi3:mini"),
         temperature=0,           # fully deterministic
-        model="gpt-3.5-turbo",
-        api_key=api_key,
-        max_tokens=512,
+        num_predict=512,         # max_tokens equivalent
     )
 
 
@@ -48,11 +57,24 @@ def _get_llm() -> Optional[ChatOpenAI]:
 # ---------------------------------------------------------------------------
 
 _graph = None   # compiled LangGraph app
+_graph_config = None  # track config to detect changes
 
 
 def _get_graph():
     """Build and cache the LangGraph ReAct agent graph."""
-    global _graph
+    global _graph, _graph_config
+    
+    # Check if config has changed
+    current_config = {
+        "base_url": os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+        "model": os.getenv("OLLAMA_MODEL", "phi3:mini"),
+    }
+    
+    # Invalidate cache if config changed
+    if _graph_config != current_config:
+        _graph = None
+        _graph_config = current_config
+    
     if _graph is not None:
         return _graph
 
@@ -70,17 +92,28 @@ def _get_graph():
     return _graph
 
 
+def invalidate_graph_cache():
+    """Force recreation of the agent graph on next invocation."""
+    global _graph, _graph_config
+    _graph = None
+    _graph_config = None
+
+
 # ---------------------------------------------------------------------------
 # Public runner
 # ---------------------------------------------------------------------------
 
-def run_governance_agent(user_input: str) -> dict:
+def run_governance_agent(user_input: str, enable_rag: bool = True) -> dict:
     """
     Evaluate an action through the governance agent pipeline.
 
     Priority:
       1. LangGraph ReAct agent (if OPENAI_API_KEY set)
       2. Deterministic local scoring (always works, zero cost)
+
+    Args:
+        user_input: The action to evaluate
+        enable_rag: Whether to use RAG for policy retrieval (default: True)
 
     Returns a dict with:
         decision            : "ALLOW" | "WARN" | "BLOCK"
@@ -89,7 +122,29 @@ def run_governance_agent(user_input: str) -> dict:
         kill_switch_activated: bool
         mode                : "llm_agent" | "local_fallback"
         raw_output          : str
+        rag_policies        : List[Dict] (if RAG enabled)
     """
+    # Check if RAG is enabled via environment variable
+    enable_rag = enable_rag and os.getenv("OLLAMA_ENABLE_RAG", "true").lower() == "true"
+    
+    # Build prompt with optional RAG enhancement
+    prompt = GOVERNANCE_SYSTEM_PROMPT
+    rag_policies = []
+    
+    if enable_rag:
+        try:
+            rag_engine = get_rag_engine()
+            rag_result = rag_engine.build_governance_prompt(
+                user_input=user_input,
+                base_prompt=GOVERNANCE_SYSTEM_PROMPT,
+                enable_rag=True,
+                max_tokens=4096
+            )
+            prompt = rag_result["prompt"]
+            rag_policies = rag_result.get("rag_policies", [])
+        except Exception as e:
+            print(f"[GovernanceAgent] RAG enhancement failed, using base prompt: {e}")
+    
     graph = _get_graph()
 
     # ── LLM MODE ────────────────────────────────────────────────────────────
@@ -113,8 +168,9 @@ def run_governance_agent(user_input: str) -> dict:
                     raw_output = msg.content
                     break
 
-            parsed = parse_agent_output(raw_output)
+            parsed = parse_agent_output(raw_output, agent_id="unknown")
             parsed["mode"] = "llm_agent"
+            parsed["rag_policies"] = rag_policies
             return parsed
 
         except Exception as exc:
@@ -136,4 +192,5 @@ def run_governance_agent(user_input: str) -> dict:
         "kill_switch_activated": decision_obj.kill_switch_activated,
         "mode": "local_fallback",
         "raw_output": f"Local risk analysis: {risk_data}",
+        "rag_policies": rag_policies,
     }

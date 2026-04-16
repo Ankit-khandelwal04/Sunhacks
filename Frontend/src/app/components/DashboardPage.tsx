@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { GlassCard, StatusBadge, SoftBadge } from "./GlassCard";
+import { SystemStatusCard } from "./SystemStatusCard";
 import {
   ShieldCheck, AlertTriangle, TrendingUp, Activity,
   ArrowUpRight, ArrowDownRight, Sparkles, ChevronRight, Eye, RefreshCw,
@@ -11,6 +13,7 @@ import {
 import { auditApi, agentApi, type AuditStats, type AuditEntry, type TrustScore } from "@/lib/api";
 
 export function DashboardPage() {
+  const navigate = useNavigate();
   const [stats, setStats]   = useState<AuditStats | null>(null);
   const [history, setHistory] = useState<AuditEntry[]>([]);
   const [trust, setTrust]   = useState<TrustScore[]>([]);
@@ -63,6 +66,7 @@ export function DashboardPage() {
     message: `Agent "${e.agent_id}": ${e.action.slice(0, 60)}${e.action.length > 60 ? "…" : ""}`,
     severity: e.decision === "BLOCK" ? "danger" as const : e.decision === "WARN" ? "warning" as const : "success" as const,
     time: new Date(e.timestamp).toLocaleString(),
+    entry: e, // Store full entry for navigation
   }));
 
   const severityBg: Record<string, string> = {
@@ -74,6 +78,11 @@ export function DashboardPage() {
 
   const riskScore = stats ? Math.round(stats.avg_risk) : 0;
   const complianceRate = stats?.total ? Math.round(((stats.allowed + stats.warned) / stats.total) * 100) : 0;
+
+  // Handle event click - navigate to audit page with filter
+  const handleEventClick = (alert: typeof recentAlerts[0]) => {
+    navigate(`/audit?agent=${encodeURIComponent(alert.entry.agent_id)}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -95,6 +104,9 @@ export function DashboardPage() {
           ⚠ Backend not reachable: {error}. Make sure the FastAPI server is running on port 8000.
         </div>
       )}
+
+      {/* System Status Banner & Live Metrics */}
+      <SystemStatusCard />
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -239,7 +251,11 @@ export function DashboardPage() {
                 <div className="w-1 h-5 rounded-full bg-[#EF4444]" />
                 <h3 className="text-[#0F172A]" style={{ fontSize: "16px", fontWeight: 600 }}>Recent Governance Events</h3>
               </div>
-              <button className="flex items-center gap-1 text-[#4F46E5] hover:text-[#4338CA] transition-colors" style={{ fontSize: "13px", fontWeight: 600 }}>
+              <button 
+                onClick={() => navigate('/audit')}
+                className="flex items-center gap-1 text-[#4F46E5] hover:text-[#4338CA] transition-colors" 
+                style={{ fontSize: "13px", fontWeight: 600 }}
+              >
                 View All <ChevronRight className="w-4 h-4" />
               </button>
             </div>
@@ -249,14 +265,18 @@ export function DashboardPage() {
               ) : recentAlerts.length === 0 ? (
                 <p className="text-[#94A3B8] text-center py-4" style={{ fontSize: "13px" }}>No events yet. Run an agent evaluation to see results here.</p>
               ) : recentAlerts.map((alert) => (
-                <div key={alert.id} className={`flex items-center justify-between p-3.5 rounded-xl ${severityBg[alert.severity]} hover:shadow-sm transition-all cursor-pointer`}>
+                <div 
+                  key={alert.id} 
+                  onClick={() => handleEventClick(alert)}
+                  className={`flex items-center justify-between p-3.5 rounded-xl ${severityBg[alert.severity]} hover:shadow-md transition-all cursor-pointer group`}
+                >
                   <div className="flex items-center gap-3">
-                    <span className="text-[#0F172A]" style={{ fontSize: "13px", fontWeight: 500 }}>{alert.message}</span>
+                    <span className="text-[#0F172A] group-hover:text-[#4F46E5] transition-colors" style={{ fontSize: "13px", fontWeight: 500 }}>{alert.message}</span>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 ml-4">
                     <SoftBadge status={alert.severity === "danger" ? "danger" : alert.severity === "warning" ? "warning" : "success"} label={alert.severity === "danger" ? "BLOCK" : alert.severity === "warning" ? "WARN" : "ALLOW"} />
                     <span className="text-[#94A3B8]" style={{ fontSize: "11px" }}>{alert.time}</span>
-                    <Eye className="w-3.5 h-3.5 text-[#CBD5E1]" />
+                    <Eye className="w-3.5 h-3.5 text-[#CBD5E1] group-hover:text-[#4F46E5] transition-colors" />
                   </div>
                 </div>
               ))}

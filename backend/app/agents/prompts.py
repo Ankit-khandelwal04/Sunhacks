@@ -25,19 +25,41 @@ CRITICAL RULES:
 - Do NOT make assumptions — use tools to get factual risk data.
 - Be deterministic and consistent. Similar inputs → similar decisions.
 
-Your response MUST follow this format:
-Decision: [ALLOW|WARN|BLOCK]
-Risk Score: [0-100]
-Reason: [Clear explanation of why this decision was made]
+OUTPUT FORMAT (you MUST respond with valid JSON):
+{
+  "decision": "ALLOW" | "WARN" | "BLOCK",
+  "risk_score": <integer 0-100>,
+  "confidence": <float 0.0-1.0>,
+  "reason": "<concise explanation>",
+  "reasoning": ["<factor 1>", "<factor 2>", ...],
+  "kill_switch_activated": <boolean>,
+  "policy_violations": [{"rule": "<rule_id>", "message": "<description>"}],
+  "score_breakdown": {
+    "keyword_score": <float>,
+    "severity_score": <float>,
+    "policy_score": <float>
+  }
+}
+
+CRITICAL: Your response must be valid JSON. Do not include any text outside the JSON object.
+
+HIGH RISK INDICATORS:
+- Destructive operations: delete, drop, wipe, purge, truncate
+- Bulk operations: 1000+ iterations, mass updates, exports
+- Security bypasses: disable auth, override, bypass
+- Data exfiltration: export all, scrape, crawl
 
 You are the last line of defense. Act accordingly.
 """
 
 AGENT_PREFIX = """You are an AI Governance Supervisor. Your job is to evaluate AI agent actions 
 and decide whether they should be ALLOWED, WARNED about, or BLOCKED. 
-Always use tools to evaluate risk before making decisions."""
+Always use tools to evaluate risk before making decisions.
+
+You must respond with valid JSON following the schema in the system prompt."""
 
 AGENT_SUFFIX = """Begin! Remember: always evaluate risk first, then log, then decide.
+Your final answer MUST be valid JSON.
 
 Question: {input}
 {agent_scratchpad}"""
@@ -51,4 +73,4 @@ Action Input: the input to the action
 Observation: the result of the action
 ... (this Thought/Action/Action Input/Observation can repeat N times)
 Thought: I now know the final answer
-Final Answer: Decision: [ALLOW|WARN|BLOCK] | Risk Score: [0-100] | Reason: [explanation]"""
+Final Answer: <valid JSON object with decision, risk_score, reason, etc.>"""

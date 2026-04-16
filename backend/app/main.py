@@ -36,6 +36,11 @@ from app.api.routes.chain    import router as chain_router
 from app.api.routes.analytics import router as analytics_router
 from app.api.routes.iam       import router as iam_router
 from app.api.routes.alerts    import router as alerts_router
+from app.api.routes.system    import router as system_router
+
+# ── v4.1 new routers ──────────────────────────────────────────────────────────
+from app.api.routes.llm       import router as llm_router
+from app.api.routes.metrics   import router as metrics_router
 
 from app.services.risk_engine import risk_engine
 from app.agents.tools import _local_policy_check
@@ -50,12 +55,14 @@ from app.services.policy_parser import init_policy_table
 app = FastAPI(
     title="AI Governance & Observability Platform",
     description=(
-        "v4.0 — Autonomous AI Safety & Governance Platform. "
+        "v4.1 — Autonomous AI Safety & Governance Platform. "
         "Proactive (risk prediction), Preventive (injection detection + IAM), "
         "Explainable (XAI + RCA), Secure (RBAC, memory integrity), "
-        "Business-aware (cost monitoring, INR/USD impact tracking)."
+        "Business-aware (cost monitoring, INR/USD impact tracking). "
+        "v4.1 adds: LLM Observability, RAG Policy Intelligence, "
+        "PII Redaction, Rate Limiting, Advanced JSON Parsing, Complete Offline Operation."
     ),
-    version="4.0.0",
+    version="4.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -86,6 +93,11 @@ app.include_router(chain_router)
 app.include_router(analytics_router)
 app.include_router(iam_router)
 app.include_router(alerts_router)
+app.include_router(system_router)
+
+# v4.1 (new)
+app.include_router(llm_router)
+app.include_router(metrics_router)
 
 # ---------------------------------------------------------------------------
 # In-memory log store
@@ -180,7 +192,7 @@ async def check_policy(request: PolicyRequest):
 async def root():
     return success_response(data={
         "platform": "AI Governance & Observability Platform",
-        "version":  "4.0.0",
+        "version":  "4.1.0",
         "status":   "operational",
         "endpoints": {
             # v2 (preserved)
@@ -216,6 +228,11 @@ async def root():
             "iam_roles":        "GET  /api/v1/iam/roles",
             "iam_assign":       "POST /api/v1/iam/assign",
             "iam_check":        "POST /api/v1/iam/check",
+            # v4.1 (new)
+            "llm_logs":         "GET  /api/v1/llm/logs",
+            "llm_metrics":      "GET  /api/v1/llm/metrics",
+            "llm_models":       "GET  /api/v1/llm/models",
+            "circuit_reset":    "POST /api/v1/llm/circuit/reset",
             "docs":             "GET  /docs",
         },
     })
@@ -223,11 +240,31 @@ async def root():
 
 @app.get("/health", tags=["System"])
 async def system_health():
+    """Enhanced health check with Ollama status and circuit breaker state."""
+    from app.services.ollama_service import ollama_service
+    
+    # Check Ollama availability
+    ollama_available = ollama_service.is_available()
+    circuit_state = ollama_service.get_circuit_state()
+    
+    # Determine overall status
+    status = "healthy"
+    if circuit_state == "OPEN":
+        status = "degraded"
+    
+    # Determine LLM mode
+    llm_mode = "llm_agent" if ollama_available else "local_fallback"
+    
     return success_response(data={
-        "status":   "healthy",
-        "version":  "4.0.0",
+        "status": status,
+        "version": "4.1.0",
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "log_entries": len(_log_store),
+        "llm_mode": llm_mode,
+        "llm_available": ollama_available,
+        "ollama_available": ollama_available,
+        "ollama_model": os.getenv("OLLAMA_MODEL", "phi3:mini"),
+        "circuit_breaker_state": circuit_state,
         "openai_configured": bool(
             os.getenv("OPENAI_API_KEY") and
             os.getenv("OPENAI_API_KEY") != "your-api-key-here"
@@ -243,8 +280,21 @@ async def system_health():
 async def startup_event():
     _init_db()
     init_policy_table()
+    
+    # Initialize v4 services with historical data
+    try:
+        from app.services.data_initializer import initialize_from_audit_history
+        init_result = initialize_from_audit_history(limit=500)
+        if init_result.get("initialized"):
+            print(f"  [✓] Initialized v4 services: {init_result['events_processed']} events processed")
+            print(f"      Cost events: {init_result['cost_events']}, Predictions: {init_result['prediction_events']}, Alerts: {init_result['alerts_generated']}")
+        else:
+            print(f"  [!] v4 services initialization skipped: {init_result.get('reason', 'unknown')}")
+    except Exception as e:
+        print(f"  [!] v4 services initialization failed: {e}")
+    
     print("\n" + "=" * 62)
-    print("  [*] AI Governance & Observability Platform v4.0")
+    print("  [*] AI Governance & Observability Platform v4.1")
     print("=" * 62)
     llm_mode = (
         "LLM Agent"
@@ -258,4 +308,7 @@ async def startup_event():
     print("                   Agent IAM/RBAC, Predictive Forecasting,")
     print("                   Root Cause Analysis, Real-Time Alerts,")
     print("                   Cost Monitoring, Sandbox Execution")
+    print("  v4.1 features:   LLM Observability, RAG Policy Retrieval,")
+    print("                   PII Redaction, Rate Limiting,")
+    print("                   Advanced JSON Parsing, Offline Operation")
     print("=" * 62 + "\n")

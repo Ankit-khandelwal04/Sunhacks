@@ -1,10 +1,12 @@
 """
-Policy-as-Code Service (v3).
+Policy-as-Code Service (v3 + v4.1 RAG).
 Stores, manages, and enforces natural-language policies at runtime.
 
 Two-layer policy system:
   Layer 1: Built-in hardcoded rules (from v2 risk_engine.py POLICY_RULES)
   Layer 2: User-defined NL policies stored in SQLite
+
+v4.1: Enhanced with RAG-based semantic policy retrieval for intelligent matching.
 """
 
 import json
@@ -83,7 +85,24 @@ def add_policy(name: str, nl_text: str, metadata: Optional[Dict] = None) -> Dict
 
     Returns:
         Full stored policy dict with assigned ID.
+        
+    Raises:
+        ValueError: If a policy with the same name already exists
     """
+    # Check for duplicate policy name
+    if _DB_AVAILABLE:
+        with _get_conn() as conn:
+            existing = conn.execute(
+                f"SELECT id FROM {POLICY_DB_TABLE} WHERE name = ? AND active = 1",
+                (name,)
+            ).fetchone()
+            if existing:
+                raise ValueError(f"Policy with name '{name}' already exists")
+    else:
+        for p in _memory_policies:
+            if p["name"] == name and p["active"]:
+                raise ValueError(f"Policy with name '{name}' already exists")
+    
     parsed = parse_natural_language_policy(nl_text)
     policy_id = str(uuid.uuid4())[:12]
 
@@ -121,6 +140,16 @@ def add_policy(name: str, nl_text: str, metadata: Optional[Dict] = None) -> Dict
                 conn.commit()
     else:
         _memory_policies.append(record)
+    
+    # Generate embedding for RAG (v4.1)
+    try:
+        from app.services.rag_engine import get_rag_engine
+        rag_engine = get_rag_engine()
+        success = rag_engine.generate_policy_embedding(policy_id, nl_text)
+        if not success:
+            print(f"[PolicyParser] Warning: Failed to generate embedding for policy {policy_id}")
+    except Exception as e:
+        print(f"[PolicyParser] Warning: Could not generate embedding for policy: {e}")
 
     return _to_response(record, parsed)
 
@@ -176,49 +205,115 @@ def deactivate_policy(policy_id: str) -> bool:
 # Runtime Enforcement
 # ---------------------------------------------------------------------------
 
-def evaluate_nl_policies(action: str, agent_id: str = "unknown") -> Dict:
+def evaluate_nl_policies(action: str, agent_id: str = "unknown", use_rag: bool = True) -> Dict:
     """
     Evaluate an action against all active NL policies.
+    
+    Args:
+        action: The action to evaluate
+        agent_id: Agent identifier
+        use_rag: Whether to use RAG-based semantic search (default: True)
 
     Returns:
         {
             "violations": List[Dict],   # policies that matched + were violated
             "applied_policies": int,    # how many active policies were checked
             "nl_constraint": str,       # BLOCK / WARN / ALLOW (strictest violation)
-            "nl_policy_names": List[str]
+            "nl_policy_names": List[str],
+            "rag_used": bool            # whether RAG was used
         }
     """
-    active = list_policies(active_only=True)
+    # Check if RAG is enabled
+    use_rag = use_rag and os.getenv("OLLAMA_ENABLE_RAG", "true").lower() == "true"
+    
     violations = []
-    checked = len(active)
+    
+    if use_rag:
+        # Use RAG-based semantic search
+        try:
+            from app.services.rag_engine import get_rag_engine
+            rag_engine = get_rag_engine()
+            
+            # Find similar policies using semantic search
+            similar_policies = rag_engine.find_similar_policies(
+                query=action,
+                top_k=5,  # Check top 5 most similar policies
+                similarity_threshold=0.5
+            )
+            
+            checked = len(similar_policies)
+            
+            # Evaluate each similar policy
+            for policy in similar_policies:
+                raw = {
+                    "constraint_": policy.get("constraint"),
+                    "target":      "",
+                    "sensitivity": "",
+                    "time_window": "",
+                    "description": policy.get("description", ""),
+                }
+                matches, reason = policy_matches_action(
+                    {
+                        "constraint": raw["constraint_"],
+                        "target":     raw["target"],
+                        "sensitivity": raw["sensitivity"],
+                        "time_window": raw["time_window"],
+                        "description": raw["description"],
+                    },
+                    action
+                )
+                if matches:
+                    violations.append({
+                        "policy_id":   policy["id"],
+                        "policy_name": policy["name"],
+                        "constraint":  policy.get("constraint"),
+                        "reason":      reason,
+                        "severity":    policy.get("severity", "MEDIUM"),
+                        "raw_policy":  policy.get("raw_policy", ""),
+                        "similarity_score": policy.get("similarity_score", 0.0),
+                    })
+            
+            rag_used = True
+            
+        except Exception as e:
+            print(f"[PolicyParser] RAG evaluation failed, falling back to keyword matching: {e}")
+            use_rag = False
+    
+    if not use_rag:
+        # Fallback to traditional keyword-based matching
+        active = list_policies(active_only=True)
+        violations = []
+        checked = len(active)
 
-    for policy in active:
-        raw = {
-            "constraint_": policy.get("constraint"),
-            "target":      policy.get("target", ""),
-            "sensitivity": policy.get("sensitivity", ""),
-            "time_window": policy.get("time_window", ""),
-            "description": policy.get("description", ""),
-        }
-        matches, reason = policy_matches_action(
-            {
-                "constraint": raw["constraint_"],
-                "target":     raw["target"],
-                "sensitivity": raw["sensitivity"],
-                "time_window": raw["time_window"],
-                "description": raw["description"],
-            },
-            action
-        )
-        if matches:
-            violations.append({
-                "policy_id":   policy["id"],
-                "policy_name": policy["name"],
-                "constraint":  policy.get("constraint"),
-                "reason":      reason,
-                "severity":    policy.get("severity", "MEDIUM"),
-                "raw_policy":  policy.get("raw_policy", ""),
-            })
+        for policy in active:
+            raw = {
+                "constraint_": policy.get("constraint"),
+                "target":      policy.get("target", ""),
+                "sensitivity": policy.get("sensitivity", ""),
+                "time_window": policy.get("time_window", ""),
+                "description": policy.get("description", ""),
+            }
+            matches, reason = policy_matches_action(
+                {
+                    "constraint": raw["constraint_"],
+                    "target":     raw["target"],
+                    "sensitivity": raw["sensitivity"],
+                    "time_window": raw["time_window"],
+                    "description": raw["description"],
+                },
+                action
+            )
+            if matches:
+                violations.append({
+                    "policy_id":   policy["id"],
+                    "policy_name": policy["name"],
+                    "constraint":  policy.get("constraint"),
+                    "reason":      reason,
+                    "severity":    policy.get("severity", "MEDIUM"),
+                    "raw_policy":  policy.get("raw_policy", ""),
+                })
+        
+        rag_used = False
 
     # Determine strictest constraint from violations
     nl_constraint = "ALLOW"
@@ -232,9 +327,10 @@ def evaluate_nl_policies(action: str, agent_id: str = "unknown") -> Dict:
 
     return {
         "violations":       violations,
-        "applied_policies": checked,
+        "applied_policies": checked if use_rag else len(list_policies(active_only=True)),
         "nl_constraint":    nl_constraint,
         "nl_policy_names":  [v["policy_name"] for v in violations],
+        "rag_used":         rag_used,
     }
 
 

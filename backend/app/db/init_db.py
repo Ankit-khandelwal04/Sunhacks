@@ -18,6 +18,8 @@ import app.models.log  # noqa: F401
 import app.models.risk  # noqa: F401
 import app.models.policy  # noqa: F401
 import app.models.agent  # noqa: F401
+import app.models.llm_log  # noqa: F401
+import app.models.policy_embedding  # noqa: F401
 
 logger = get_logger(__name__)
 
@@ -45,9 +47,36 @@ def _migrate_trust_score() -> None:
         logger.warning("trust_score migration skipped: %s", exc)
 
 
+def _migrate_v41_tables() -> None:
+    """
+    Create v4.1 extension tables: llm_logs and policy_embeddings.
+    
+    These tables are created by Base.metadata.create_all, but this function
+    logs their creation for visibility.
+    """
+    try:
+        insp = inspect(engine)
+        
+        # Check if llm_logs table exists
+        if not insp.has_table("llm_logs"):
+            logger.info("Creating llm_logs table for LLM observability...")
+        else:
+            logger.info("llm_logs table already exists.")
+        
+        # Check if policy_embeddings table exists
+        if not insp.has_table("policy_embeddings"):
+            logger.info("Creating policy_embeddings table for RAG...")
+        else:
+            logger.info("policy_embeddings table already exists.")
+            
+    except Exception as exc:
+        logger.warning("v4.1 table check skipped: %s", exc)
+
+
 def init_db() -> None:
     """Create all tables (idempotent) and run migrations."""
     logger.info("Running Base.metadata.create_all ...")
     Base.metadata.create_all(bind=engine)
     _migrate_trust_score()
+    _migrate_v41_tables()
     logger.info("Database tables are ready.")

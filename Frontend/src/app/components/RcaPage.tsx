@@ -52,7 +52,7 @@ export default function RcaPage() {
   const StatCard = ({ label, value, color }: { label: string; value: string | number; color: string }) => (
     <div style={{ background: 'rgba(15,23,42,0.6)', border: '1px solid rgba(30,41,59,0.8)', borderRadius: 12, padding: '16px 20px' }}>
       <div style={{ fontSize: 24, fontWeight: 700, color }}>{value}</div>
-      <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>{label}</div>
+      <div style={{ fontSize: 12, color: '#ffffff', marginTop: 2 }}>{label}</div>
     </div>
   );
 
@@ -65,7 +65,7 @@ export default function RcaPage() {
             <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#a78bfa,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Search size={20} color="#fff" />
             </div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#e2e8f0' }}>Root Cause Analysis</h1>
+            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#0F172A' }}>Root Cause Analysis</h1>
           </div>
           <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>
             Identifies systemic governance failures, risk patterns, and policy recommendations

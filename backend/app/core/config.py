@@ -2,7 +2,46 @@
 Core configuration v3.0 — extended with new v3 feature constants.
 """
 
+import os
 from typing import Dict
+from pydantic_settings import BaseSettings
+
+
+# ---------------------------------------------------------------------------
+# Settings Class (for environment variables)
+# ---------------------------------------------------------------------------
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+    
+    # Database
+    DATABASE_URL: str = "sqlite:///./ai_governance.db"
+    
+    # App
+    APP_NAME: str = "AI Governance & Observability Platform"
+    APP_VERSION: str = "4.0.0"
+    DEBUG: bool = True
+    SECRET_KEY: str = "change-me-in-production-use-a-real-secret"
+    API_V1_PREFIX: str = "/api/v1"
+    
+    # CORS
+    CORS_ORIGINS: str = '["http://localhost:3000","http://localhost:5173"]'
+    
+    # Redis
+    REDIS_URL: str = "redis://localhost:6379/0"
+    
+    # Risk Engine
+    RISK_THRESHOLD: int = 80
+    KILL_SWITCH_ENABLED: bool = True
+    
+    class Config:
+        env_file = ".env"
+        case_sensitive = False
+        extra = "allow"  # Allow extra fields from .env
+
+
+# Create global settings instance
+settings = Settings()
 
 
 # ---------------------------------------------------------------------------
@@ -10,7 +49,7 @@ from typing import Dict
 # ---------------------------------------------------------------------------
 
 PLATFORM_NAME = "AI Governance & Observability Platform"
-PLATFORM_VERSION = "3.0.0"
+PLATFORM_VERSION = "4.0.0"
 API_VERSION = "v1"
 
 
@@ -148,3 +187,35 @@ ALERT_EXTREME_RISK          = 95  # risk_score above this triggers CRITICAL
 
 COST_PER_WARNING_EVENT = 6944     # INR overhead per WARN event
 COST_PER_ALLOW_EVENT   = 694      # INR baseline operational cost per ALLOW
+
+
+# ---------------------------------------------------------------------------
+# v4: Ollama LLM Integration
+# ---------------------------------------------------------------------------
+
+# Ollama Server Configuration
+OLLAMA_BASE_URL = "http://localhost:11434"
+OLLAMA_MODEL = "phi3:mini"
+OLLAMA_TIMEOUT = 30  # seconds
+OLLAMA_MAX_RETRIES = 3
+
+# Cache Configuration
+OLLAMA_CACHE_SIZE = 100  # max entries
+OLLAMA_CACHE_TTL = 300  # seconds (5 minutes)
+
+# Circuit Breaker Configuration
+OLLAMA_CIRCUIT_FAILURE_THRESHOLD = 3  # failures before opening circuit
+OLLAMA_CIRCUIT_TIMEOUT = 60  # seconds before attempting recovery
+
+# Embedding Configuration
+OLLAMA_EMBEDDING_MODEL = "nomic-embed-text"
+OLLAMA_EMBEDDING_BATCH_SIZE = 10
+
+# Feature Flags
+OLLAMA_ENABLE_CACHE = True
+OLLAMA_ENABLE_RAG = True
+OLLAMA_ENABLE_PII_REDACTION = True
+
+# Security
+OLLAMA_RATE_LIMIT = 100  # requests per minute per agent
+OLLAMA_RATE_WINDOW = 60  # rate limit window in seconds

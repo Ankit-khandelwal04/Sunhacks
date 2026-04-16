@@ -99,7 +99,7 @@ async def run_governance(request: RunRequest):
         )
         return success_response(data=result, request_id=result.get("request_id"))
     except ValueError as e:
-        return error_response(str(e), status_code=400)
+        return error_response(str(e), status_code=422)
     except Exception as e:
         return error_response(f"Agent execution failed: {str(e)}", status_code=500)
 
@@ -148,9 +148,9 @@ async def simulate_custom(request: CustomSimRequest):
     """
     try:
         if not request.steps:
-            return error_response("At least one step is required.", status_code=400)
+            return error_response("At least one step is required.", status_code=422)
         if len(request.steps) > 20:
-            return error_response("Maximum 20 steps per custom simulation.", status_code=400)
+            return error_response("Maximum 20 steps per custom simulation.", status_code=422)
 
         agent_id  = request.agent_id or "custom_sim_agent"
         step_results = []

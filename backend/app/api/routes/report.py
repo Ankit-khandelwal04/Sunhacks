@@ -2,13 +2,17 @@
 Business Report & CEO Dashboard Routes.
 GET /api/v1/report/summary  — Executive business impact report
 GET /api/v1/report/risk     — Risk breakdown report
+GET /api/v1/report/download — Download CEO report as Excel
 """
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from app.services.agent_service import build_business_report
 from app.services.trust_service import get_all_trust_scores
 from database.audit_store import get_audit_stats, get_audit_history
 from app.utils.response import success_response, error_response
+from app.services.report_service import generate_excel_report
+from datetime import datetime
 
 router = APIRouter(prefix="/api/v1/report", tags=["Business Reports"])
 
@@ -95,3 +99,29 @@ async def trust_report():
         })
     except Exception as e:
         return error_response(str(e), status_code=500)
+
+
+@router.get(
+    "/download",
+    summary="Download CEO Report as Excel",
+    description="Generate and download the CEO business report in Excel format (.xlsx)"
+)
+async def download_report():
+    """
+    Generate an Excel file with the CEO business report data.
+    Returns a downloadable .xlsx file.
+    """
+    try:
+        report = build_business_report()
+        excel_file = generate_excel_report(report)
+        
+        filename = f"CEO_Report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        
+        return StreamingResponse(
+            excel_file,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+    except Exception as e:
+        return error_response(str(e), status_code=500)
+

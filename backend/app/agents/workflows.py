@@ -109,13 +109,49 @@ def decide(
 # Agent Output Parser
 # ---------------------------------------------------------------------------
 
-def parse_agent_output(raw_output: str) -> dict:
+def parse_agent_output(raw_output: str, agent_id: str = "unknown") -> dict:
     """
     Parse raw LangGraph agent output into structured governance response.
-    Extracts Decision, Risk Score, and Reason. Kill Switch enforced here too.
+    Uses robust JSON parsing with fallback strategies and output validation.
+    Kill Switch enforced here too.
+    
+    v4.1: Enhanced with JSONParser and OutputValidator services.
     """
     import re
+    
+    # Try robust JSON parsing first (v4.1)
+    try:
+        from app.services.json_parser import get_json_parser
+        from app.services.output_validator import get_output_validator
+        
+        json_parser = get_json_parser()
+        parsed_dict, strategy = json_parser.parse(raw_output)
+        
+        if parsed_dict is not None:
+            # Validate and apply safety overrides
+            validator = get_output_validator()
+            validated = validator.validate(parsed_dict, agent_id)
+            
+            result = {
+                "decision": validated["decision"],
+                "risk_score": validated["risk_score"],
+                "reason": validated["reason"],
+                "kill_switch_activated": validated["decision"] == "BLOCK" and validated["risk_score"] > KILL_SWITCH_THRESHOLD,
+                "raw_output": raw_output,
+                "reasoning": parsed_dict.get("reasoning", ["Parsed from LLM agent output"]),
+                "policy_violations": parsed_dict.get("policy_violations", []),
+                "confidence": parsed_dict.get("confidence", 0.6),
+                "score_breakdown": parsed_dict.get("score_breakdown", {}),
+                "json_parse_strategy": strategy,
+                "validation_errors": validated.get("validation_errors", []),
+                "safety_overrides": validated.get("overrides_applied", []),
+            }
+            
+            return result
+    except Exception as e:
+        print(f"[WorkflowEngine] JSON parsing failed, using regex fallback: {e}")
 
+    # Fallback to regex parsing (legacy)
     result = {
         "decision": "WARN",
         "risk_score": 50,

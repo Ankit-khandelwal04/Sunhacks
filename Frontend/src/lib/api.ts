@@ -166,6 +166,28 @@ export interface RiskEvaluateResult {
   policy_violations: unknown[];
 }
 
+export interface SystemStatus {
+  status: 'healthy' | 'degraded' | 'down';
+  services: {
+    api: boolean;
+    risk_engine: boolean;
+    agent_pipeline: boolean;
+    database: boolean;
+    ollama: boolean;
+  };
+  metrics: {
+    total_evaluations: number;
+    blocks_prevented: number;
+    money_saved_inr: number;
+  };
+  timestamp: string;
+  uptime_info: {
+    all_services_count: number;
+    healthy_services_count: number;
+    critical_services_healthy: boolean;
+  };
+}
+
 // ─── Audit ─────────────────────────────────────────────────────────────────
 
 export const auditApi = {
@@ -261,4 +283,10 @@ export const policyApi = {
       nl_constraint: string;
       summary: string;
     }>('/api/v1/policies/nl/evaluate', { action }),
+};
+
+// ─── System ───────────────────────────────────────────────────────────────
+
+export const systemApi = {
+  status: () => get<SystemStatus>('/api/v1/system/status'),
 };
